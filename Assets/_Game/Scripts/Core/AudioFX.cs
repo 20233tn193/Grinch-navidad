@@ -5,7 +5,7 @@ using UnityEngine;
 // así el proyecto no depende de assets externos ni de licencias.
 public static class AudioFX
 {
-    public enum Sfx { Steal, Squeak, Alert, Caught, Unlock, Click, Win, Lose, Big }
+    public enum Sfx { Steal, Squeak, Alert, Caught, Unlock, Click, Win, Lose, Big, Door }
 
     const int Rate = 22050;
     static AudioSource sfxSource;
@@ -141,6 +141,11 @@ public static class AudioFX
                 b = new float[(int)(2.2f * Rate)];
                 int[] notes = { 72, 76, 79, 84, 83, 79, 84 };
                 for (int i = 0; i < notes.Length; i++) Bell(b, i * 0.18f, notes[i], 1f, 0.45f);
+                break;
+            case Sfx.Door:
+                b = new float[(int)(0.5f * Rate)];
+                Tone(b, 0f, 160f, 110f, 0.45f, 0.35f, true);
+                Tone(b, 0.05f, 620f, 480f, 0.3f, 0.12f, false);
                 break;
             default: // Lose
                 b = new float[(int)(1.6f * Rate)];

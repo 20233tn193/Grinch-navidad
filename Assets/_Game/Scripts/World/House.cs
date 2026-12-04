@@ -10,12 +10,12 @@ public class House : MonoBehaviour
     [Tooltip("Tamaño del interior (ancho, alto, fondo) en metros")]
     public Vector3 size = new Vector3(14f, 4f, 12f);
     public GameObject roof;
-    public GameObject lockedDoor;
+    public Door door;
 
     public List<Stealable> Items { get; private set; } = new List<Stealable>();
     public int RequiredTotal { get; private set; }
     public bool IsComplete => RequiredStolen >= RequiredTotal;
-    public bool IsUnlocked => lockedDoor == null || !lockedDoor.activeSelf;
+    public bool IsUnlocked => door == null || !door.locked;
     public bool PlayerInside { get; private set; }
 
     public int RequiredStolen
@@ -51,8 +51,6 @@ public class House : MonoBehaviour
 
     public void Unlock()
     {
-        if (lockedDoor == null) return;
-        FX.Poof(lockedDoor.transform.position, new Color(1f, 0.85f, 0.3f), 40);
-        lockedDoor.SetActive(false);
+        if (door != null) door.Unlock();
     }
 }

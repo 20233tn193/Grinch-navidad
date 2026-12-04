@@ -5,6 +5,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 // Construye las escenas del juego (menú y pueblo) con primitivas de Unity.
 // Menú: Navidad Robada > Construir escenas. Se ejecuta solo la primera vez que se abre el proyecto.
@@ -21,6 +22,10 @@ public static class GameBuilder
     static readonly Color Night = new Color(0.04f, 0.06f, 0.14f);
     static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
     static System.Random rng;
+    const string MeshPath = Root + "/Meshes/Cajas.asset";
+    static readonly Dictionary<string, Mesh> boxMeshes = new Dictionary<string, Mesh>();
+    static bool meshAssetCreated;
+    static TextureGen.Maps texSiding, texPlanks, texShingles, texBrick, texStone, texSnow, texCobble, texFur, texKnit;
 
     static GameBuilder()
     {
@@ -36,8 +41,35 @@ public static class GameBuilder
     {
         mats.Clear();
         rng = new System.Random(1225);
-        foreach (var dir in new[] { MatDir, TexDir, SceneDir }) Directory.CreateDirectory(dir);
+        foreach (var dir in new[] { MatDir, TexDir, SceneDir, Root + "/Meshes", Root + "/Settings" }) Directory.CreateDirectory(dir);
         AssetDatabase.Refresh();
+        AssetDatabase.DeleteAsset(MeshPath);
+        boxMeshes.Clear();
+        meshAssetCreated = false;
+
+        // Texturas generadas por código (color + relieve).
+        texSiding = TextureGen.Siding();
+        texPlanks = TextureGen.Planks();
+        texShingles = TextureGen.Shingles();
+        texBrick = TextureGen.Brick();
+        texStone = TextureGen.Stone();
+        texSnow = TextureGen.Snow();
+        texCobble = TextureGen.Cobble();
+        texFur = TextureGen.Fur();
+        texKnit = TextureGen.Knit();
+
+        MT("Nieve", Color.white, texSnow, 1f, 0.35f, 0.6f);
+        MT("NieveSuelo", Color.white, texSnow, 35f, 0.35f, 0.6f);
+        MT("Monte", new Color(0.85f, 0.9f, 1f), texSnow, 20f, 0.2f, 1f);
+        MT("Calle", Color.white, texCobble, 1f, 0.45f, 1f);
+        MT("Sendero", new Color(1.1f, 1.1f, 1.15f), texCobble, 1f, 0.35f, 0.8f);
+        MT("PisoMadera", Color.white, texPlanks, 1f, 0.45f, 0.8f);
+        MT("Ladrillo", Color.white, texBrick, 1f, 0.1f, 1f);
+        MT("Piedra", Color.white, texStone, 1f, 0.15f, 1f);
+        MT("Gru_Pelaje", new Color(0.42f, 0.72f, 0.26f), texFur, 2f, 0.05f, 1.2f);
+        MT("Gru_Panza", new Color(0.78f, 0.9f, 0.48f), texFur, 2f, 0.05f, 0.8f);
+        MT("Gru_Bufanda", new Color(0.55f, 0.2f, 0.65f), texKnit, 3f, 0.05f, 0.8f);
+        MT("Saco", new Color(0.75f, 0.58f, 0.38f), texKnit, 2f, 0.05f, 1f);
 
         // Materiales compartidos: se crean primero con su color real,
         // porque después se piden solo por nombre.
@@ -48,6 +80,11 @@ public static class GameBuilder
         M("Oro", new Color(1f, 0.8f, 0.3f), 0.8f, 0.8f);
         M("CalcetinRojo", new Color(0.8f, 0.1f, 0.12f));
         M("CalcetinVerde", new Color(0.1f, 0.5f, 0.2f));
+        M("Metal", new Color(0.12f, 0.12f, 0.15f), 0.6f);
+        M("Marco", new Color(0.95f, 0.95f, 0.95f), 0.4f);
+        M("LuzFarol", new Color(1f, 0.85f, 0.55f), 0.2f, 2.5f);
+        M("VentanaLuz", new Color(1f, 0.8f, 0.4f), 0.2f, 1.6f);
+        M("Ojo", new Color(0.98f, 0.97f, 0.92f), 0.7f);
 
         var particle = ParticleMaterial();
         var vision = SpriteMaterial("FX_Vision", null);
@@ -77,7 +114,7 @@ public static class GameBuilder
         cam.gameObject.name = "Main Camera";
 
         var world = new GameObject("Diorama").transform;
-        var ground = P(PrimitiveType.Plane, "Nieve", world, Vector3.zero, new Vector3(6, 1, 6), M("Nieve", new Color(0.86f, 0.9f, 1f), 0.3f), true);
+        var ground = P(PrimitiveType.Plane, "Nieve", world, Vector3.zero, new Vector3(6, 1, 6), M("NieveSuelo", Color.white), true);
         ground.isStatic = true;
 
         BuildHouse(world, 0, "Casa", new Vector3(0, 0, 6), new Color(0.55f, 0.75f, 0.95f), new Color(0.7f, 0.12f, 0.12f), false, decorate: true);
@@ -114,9 +151,9 @@ public static class GameBuilder
         env.SetParent(world);
 
         // Piso, calle y límites
-        P(PrimitiveType.Plane, "Nieve", env, new Vector3(0, 0, -4), new Vector3(14, 1, 12), M("Nieve", new Color(0.86f, 0.9f, 1f), 0.3f), true);
-        P(PrimitiveType.Cube, "Calle", env, new Vector3(0, 0.02f, 0), new Vector3(110, 0.04f, 8), M("Calle", new Color(0.35f, 0.38f, 0.48f), 0.5f), true);
-        P(PrimitiveType.Cube, "Sendero", env, new Vector3(0, 0.02f, -24), new Vector3(3, 0.04f, 40), M("Sendero", new Color(0.62f, 0.66f, 0.78f), 0.3f), true);
+        P(PrimitiveType.Plane, "Nieve", env, new Vector3(0, 0, -4), new Vector3(14, 1, 12), M("NieveSuelo", Color.white), true);
+        B("Calle", env, new Vector3(0, 0.02f, 0), new Vector3(110, 0.04f, 8), M("Calle", Color.white), true, default, 3f);
+        B("Sendero", env, new Vector3(0, 0.02f, -24), new Vector3(3, 0.04f, 40), M("Sendero", Color.white), true, default, 3f);
         var bounds = new GameObject("Limites").transform;
         bounds.SetParent(env);
         Invisible(bounds, new Vector3(-62, 3, -4), new Vector3(2, 8, 130));
@@ -125,7 +162,7 @@ public static class GameBuilder
         Invisible(bounds, new Vector3(0, 3, -48), new Vector3(130, 8, 2));
 
         // Monte Escarcha con la cueva de Gruñón
-        P(PrimitiveType.Sphere, "MonteEscarcha", env, new Vector3(0, -15, -64), new Vector3(110, 55, 40), M("Monte", new Color(0.55f, 0.6f, 0.7f), 0.1f), false);
+        P(PrimitiveType.Sphere, "MonteEscarcha", env, new Vector3(0, -15, -64), new Vector3(110, 55, 40), M("Monte", Color.white), false);
         P(PrimitiveType.Sphere, "Cueva", env, new Vector3(0, 0.5f, -45.6f), new Vector3(5, 6, 1.5f), M("Cueva", new Color(0.02f, 0.02f, 0.03f)), false);
         Label3D("Monte Escarcha", env, new Vector3(0, 4.2f, -44.5f), 0.12f, new Color(0.8f, 0.9f, 1f));
 
@@ -280,16 +317,16 @@ public static class GameBuilder
         house.size = new Vector3(W, 4f, D);
         var t = root.transform;
 
-        var wall = M($"Pared_{index}", wallColor);
+        var wall = MT($"Pared_{index}", wallColor, texSiding, 1f, 0.2f, 1f);
         var trim = M("Marco", new Color(0.95f, 0.95f, 0.95f));
-        P(PrimitiveType.Cube, "Piso", t, new Vector3(0, 0.05f, 0), new Vector3(W, 0.1f, D), M("PisoMadera", new Color(0.45f, 0.3f, 0.18f), 0.3f), true);
-        P(PrimitiveType.Cube, "ParedFondo", t, new Vector3(0, H / 2, D / 2), new Vector3(W, H, T), wall, true);
-        P(PrimitiveType.Cube, "ParedIzq", t, new Vector3(-W / 2, H / 2, 0), new Vector3(T, H, D), wall, true);
-        P(PrimitiveType.Cube, "ParedDer", t, new Vector3(W / 2, H / 2, 0), new Vector3(T, H, D), wall, true);
-        P(PrimitiveType.Cube, "FrenteIzq", t, new Vector3(-4.05f, H / 2, -D / 2), new Vector3(5.9f, H, T), wall, true);
-        P(PrimitiveType.Cube, "FrenteDer", t, new Vector3(4.05f, H / 2, -D / 2), new Vector3(5.9f, H, T), wall, true);
-        P(PrimitiveType.Cube, "Dintel", t, new Vector3(0, H - 0.4f, -D / 2), new Vector3(2.2f, 0.8f, T), wall, true);
-        P(PrimitiveType.Cube, "MuroInterior", t, new Vector3(-1.5f, H / 2, 2.5f), new Vector3(T, H, 7f), wall, true);
+        B("Piso", t, new Vector3(0, 0.05f, 0), new Vector3(W, 0.1f, D), M("PisoMadera", Color.white), true, default, 2f);
+        B("ParedFondo", t, new Vector3(0, H / 2, D / 2), new Vector3(W, H, T), wall, true, default, 1.5f);
+        B("ParedIzq", t, new Vector3(-W / 2, H / 2, 0), new Vector3(T, H, D), wall, true, default, 1.5f);
+        B("ParedDer", t, new Vector3(W / 2, H / 2, 0), new Vector3(T, H, D), wall, true, default, 1.5f);
+        B("FrenteIzq", t, new Vector3(-4.05f, H / 2, -D / 2), new Vector3(5.9f, H, T), wall, true, default, 1.5f);
+        B("FrenteDer", t, new Vector3(4.05f, H / 2, -D / 2), new Vector3(5.9f, H, T), wall, true, default, 1.5f);
+        B("Dintel", t, new Vector3(0, H - 0.4f, -D / 2), new Vector3(2.2f, 0.8f, T), wall, true, default, 1.5f);
+        B("MuroInterior", t, new Vector3(-1.5f, H / 2, 2.5f), new Vector3(T, H, 7f), wall, true, default, 1.5f);
         P(PrimitiveType.Cube, "MarcoPuerta", t, new Vector3(0, 2.45f, -D / 2 - 0.17f), new Vector3(2.5f, 0.15f, 0.05f), trim);
 
         // Ventanas iluminadas
@@ -303,25 +340,26 @@ public static class GameBuilder
         // Techo (se oculta cuando Gruñón entra)
         var roof = new GameObject("Techo").transform;
         roof.SetParent(t, false);
-        var roofMat = M($"Techo_{index}", roofColor);
-        var snow = M("Nieve", new Color(0.86f, 0.9f, 1f), 0.3f);
+        var roofMat = MT($"Techo_{index}", roofColor, texShingles, 1f, 0.25f, 1.2f);
+        var snow = M("Nieve", Color.white);
         float slope = 25f, half = D / 2f + 0.5f;
         float len = half / Mathf.Cos(slope * Mathf.Deg2Rad);
         float rise = half * Mathf.Tan(slope * Mathf.Deg2Rad);
-        P(PrimitiveType.Cube, "TechoFrente", roof, new Vector3(0, H + rise / 2, -half / 2), new Vector3(W + 1f, 0.25f, len), roofMat, false, new Vector3(-slope, 0, 0));
-        P(PrimitiveType.Cube, "TechoFondo", roof, new Vector3(0, H + rise / 2, half / 2), new Vector3(W + 1f, 0.25f, len), roofMat, false, new Vector3(slope, 0, 0));
-        P(PrimitiveType.Cube, "NieveFrente", roof, new Vector3(0, H + rise / 2 + 0.16f, -half / 2), new Vector3(W + 0.8f, 0.1f, len * 0.9f), snow, false, new Vector3(-slope, 0, 0));
-        P(PrimitiveType.Cube, "NieveFondo", roof, new Vector3(0, H + rise / 2 + 0.16f, half / 2), new Vector3(W + 0.8f, 0.1f, len * 0.9f), snow, false, new Vector3(slope, 0, 0));
+        B("TechoFrente", roof, new Vector3(0, H + rise / 2, -half / 2), new Vector3(W + 1f, 0.25f, len), roofMat, false, new Vector3(-slope, 0, 0), 1.6f);
+        B("TechoFondo", roof, new Vector3(0, H + rise / 2, half / 2), new Vector3(W + 1f, 0.25f, len), roofMat, false, new Vector3(slope, 0, 0), 1.6f);
+        B("NieveFrente", roof, new Vector3(0, H + rise / 2 + 0.16f, -half / 2), new Vector3(W + 0.8f, 0.1f, len * 0.9f), snow, false, new Vector3(-slope, 0, 0), 4f);
+        B("NieveFondo", roof, new Vector3(0, H + rise / 2 + 0.16f, half / 2), new Vector3(W + 0.8f, 0.1f, len * 0.9f), snow, false, new Vector3(slope, 0, 0), 4f);
         // Tapas laterales del techo (triángulos aproximados con cubos escalonados)
         for (int i = 0; i < 6; i++)
         {
             float k = i / 6f;
             float y = H + rise * k + rise / 12f;
             float depth = D * (1f - k) + 0.1f;
-            P(PrimitiveType.Cube, "TapaIzq", roof, new Vector3(-W / 2, y, 0), new Vector3(T, rise / 6f, depth), wall);
-            P(PrimitiveType.Cube, "TapaDer", roof, new Vector3(W / 2, y, 0), new Vector3(T, rise / 6f, depth), wall);
+            B("TapaIzq", roof, new Vector3(-W / 2, y, 0), new Vector3(T, rise / 6f, depth), wall, false, default, 1.5f);
+            B("TapaDer", roof, new Vector3(W / 2, y, 0), new Vector3(T, rise / 6f, depth), wall, false, default, 1.5f);
         }
-        P(PrimitiveType.Cube, "Chimenea", roof, new Vector3(3f, H + rise, 3f), new Vector3(0.9f, 2f, 0.9f), M("Ladrillo", new Color(0.55f, 0.25f, 0.2f)));
+        B("Chimenea", roof, new Vector3(3f, H + rise, 3f), new Vector3(0.9f, 2f, 0.9f), M("Ladrillo", Color.white), false, default, 1f);
+        B("ChimeneaBorde", roof, new Vector3(3f, H + rise + 1.05f, 3f), new Vector3(1.1f, 0.15f, 1.1f), M("Piedra", Color.white), false, default, 2f);
         house.roof = roof.gameObject;
 
         // Luces de colores en el alero
@@ -338,18 +376,176 @@ public static class GameBuilder
         }
 
         Label3D(name, t, new Vector3(0, H + 0.45f, -D / 2 - 0.35f), 0.06f, Color.white);
-        P(PrimitiveType.Cube, "Camino", t, new Vector3(0, 0.03f, -D / 2 - 1f), new Vector3(2.2f, 0.06f, 2f), M("Sendero", new Color(0.62f, 0.66f, 0.78f), 0.3f), true);
+        B("Camino", t, new Vector3(0, 0.03f, -D / 2 - 2f), new Vector3(2.2f, 0.06f, 3f), M("Sendero", Color.white), true, default, 3f);
 
         AddPointLight(t, new Vector3(3f, 2.8f, 0f), new Color(1f, 0.8f, 0.55f), 1.6f, 11f);
         AddPointLight(t, new Vector3(-4.5f, 2.6f, 2f), new Color(0.6f, 0.7f, 1f), 0.8f, 7f);
 
-        if (isFinal)
-        {
-            var door = P(PrimitiveType.Cube, "PuertaConCandado", t, new Vector3(0, 1.2f, -D / 2), new Vector3(2.2f, 2.4f, 0.25f), M("Puerta", new Color(0.45f, 0.1f, 0.1f)), true);
-            P(PrimitiveType.Cube, "Candado", door.transform, new Vector3(0, 0, -0.7f), new Vector3(0.12f, 0.12f, 0.6f), M("Oro", new Color(1f, 0.8f, 0.3f), 0.8f, 0.8f));
-            house.lockedDoor = door;
-        }
+        house.door = BuildDoor(t, new Vector3(0, 0, -D / 2), roofColor, isFinal);
+        Exterior(t, W, D, roofColor);
         return house;
+    }
+
+
+    // Puerta con bisagra a la izquierda; se abre hacia adentro (Door.cs).
+    static Door BuildDoor(Transform house, Vector3 localPos, Color color, bool locked)
+    {
+        var root = new GameObject(locked ? "PuertaConCandado" : "Puerta");
+        root.transform.SetParent(house, false);
+        root.transform.localPosition = localPos;
+        var hinge = new GameObject("Bisagra").transform;
+        hinge.SetParent(root.transform, false);
+        hinge.localPosition = new Vector3(-1.05f, 0, 0);
+
+        var paint = M("Puerta_" + ColorUtility.ToHtmlStringRGB(color), color * 0.75f + new Color(0.05f, 0.03f, 0.02f), 0.45f);
+        var dark = M("PuertaTablero_" + ColorUtility.ToHtmlStringRGB(color), color * 0.5f, 0.45f);
+        var gold = M("Oro", Color.white);
+        B("Hoja", hinge, new Vector3(1.05f, 1.2f, 0), new Vector3(2.1f, 2.4f, 0.1f), paint, true);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            float z = side * 0.06f;
+            B("TableroArriba", hinge, new Vector3(1.05f, 1.75f, z), new Vector3(1.5f, 0.75f, 0.03f), dark);
+            B("TableroAbajo", hinge, new Vector3(1.05f, 0.65f, z), new Vector3(1.5f, 0.85f, 0.03f), dark);
+            P(PrimitiveType.Sphere, "Perilla", hinge, new Vector3(1.85f, 1.15f, side * 0.1f), Vector3.one * 0.1f, gold);
+        }
+        P(PrimitiveType.Cube, "Ventanita", hinge, new Vector3(1.05f, 1.95f, -0.08f), new Vector3(0.5f, 0.3f, 0.02f), M("VentanaLuz", Color.white));
+
+        // Marco
+        var trim = M("Marco", Color.white);
+        B("MarcoIzq", root.transform, new Vector3(-1.17f, 1.25f, -0.17f), new Vector3(0.14f, 2.5f, 0.06f), trim);
+        B("MarcoDer", root.transform, new Vector3(1.17f, 1.25f, -0.17f), new Vector3(0.14f, 2.5f, 0.06f), trim);
+
+        var door = root.AddComponent<Door>();
+        door.hinge = hinge;
+        door.locked = locked;
+        if (locked)
+        {
+            var padlock = new GameObject("Candado");
+            padlock.transform.SetParent(root.transform, false);
+            padlock.transform.localPosition = new Vector3(0, 1.15f, -0.2f);
+            P(PrimitiveType.Cube, "Cuerpo", padlock.transform, Vector3.zero, new Vector3(0.3f, 0.26f, 0.1f), gold);
+            P(PrimitiveType.Capsule, "Arco", padlock.transform, new Vector3(0, 0.2f, 0), new Vector3(0.16f, 0.12f, 0.04f), M("Metal", Color.white));
+            B("Cadena", padlock.transform, new Vector3(0, 0, 0.02f), new Vector3(2.3f, 0.06f, 0.04f), M("Metal", Color.white));
+            door.padlock = padlock;
+        }
+        return door;
+    }
+
+    // Detalles de fachada: escalón, contraventanas, repisas con nieve, montículos y farolito.
+    static void Exterior(Transform t, float W, float D, Color accent)
+    {
+        var shutter = M("Contraventana_" + ColorUtility.ToHtmlStringRGB(accent), accent * 0.9f, 0.3f);
+        var snow = M("Nieve", Color.white);
+        var trim = M("Marco", Color.white);
+        B("Escalon", t, new Vector3(0, 0.1f, -D / 2 - 0.55f), new Vector3(2.8f, 0.2f, 0.9f), M("Piedra", Color.white), true, default, 2f);
+        foreach (var x in new[] { -4.2f, 4.2f })
+        {
+            B("ContraventanaI", t, new Vector3(x - 0.9f, 1.7f, -D / 2 - 0.18f), new Vector3(0.45f, 1.15f, 0.05f), shutter);
+            B("ContraventanaD", t, new Vector3(x + 0.9f, 1.7f, -D / 2 - 0.18f), new Vector3(0.45f, 1.15f, 0.05f), shutter);
+            B("Repisa", t, new Vector3(x, 1.12f, -D / 2 - 0.25f), new Vector3(1.6f, 0.08f, 0.22f), trim);
+            B("NieveRepisa", t, new Vector3(x, 1.18f, -D / 2 - 0.25f), new Vector3(1.5f, 0.06f, 0.2f), snow, false, default, 4f);
+            B("MarcoH", t, new Vector3(x, 1.7f, -D / 2 - 0.17f), new Vector3(1.3f, 0.06f, 0.05f), trim);
+        }
+        foreach (var p in new[] { new Vector3(-W / 2 - 0.4f, 0, -D / 2 - 0.3f), new Vector3(W / 2 + 0.4f, 0, -D / 2 - 0.2f), new Vector3(W / 2 + 0.6f, 0, D / 2), new Vector3(-W / 2 - 0.5f, 0, 1f) })
+            P(PrimitiveType.Sphere, "MonticuloNieve", t, p, new Vector3(Range(1.5f, 2.6f), Range(0.5f, 0.9f), Range(1.4f, 2.2f)), snow);
+        P(PrimitiveType.Cylinder, "FarolitoPoste", t, new Vector3(1.6f, 0.9f, -D / 2 - 0.5f), new Vector3(0.06f, 0.9f, 0.06f), M("Metal", Color.white));
+        P(PrimitiveType.Sphere, "Farolito", t, new Vector3(1.6f, 1.9f, -D / 2 - 0.5f), Vector3.one * 0.25f, M("LuzFarol", Color.white));
+    }
+
+    // Cubo cuya malla tiene el tamaño real y UVs en metros, para que las texturas no se estiren.
+    static GameObject B(string name, Transform parent, Vector3 pos, Vector3 size, Material mat, bool collider = false, Vector3 euler = default, float tile = 1f)
+    {
+        var go = P(PrimitiveType.Cube, name, parent, pos, Vector3.one, mat, collider, euler);
+        go.GetComponent<MeshFilter>().sharedMesh = BoxMesh(size, tile);
+        if (collider) go.GetComponent<BoxCollider>().size = size;
+        return go;
+    }
+
+    static Mesh BoxMesh(Vector3 size, float tile)
+    {
+        string key = $"{size.x:0.###}x{size.y:0.###}x{size.z:0.###}@{tile:0.##}";
+        if (boxMeshes.TryGetValue(key, out var cached)) return cached;
+
+        var tmp = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        var src = tmp.GetComponent<MeshFilter>().sharedMesh;
+        var mesh = Object.Instantiate(src);
+        Object.DestroyImmediate(tmp);
+        mesh.name = "Caja_" + key;
+
+        var verts = src.vertices;
+        var normals = src.normals;
+        var newVerts = new Vector3[verts.Length];
+        var uv = new Vector2[verts.Length];
+        for (int i = 0; i < verts.Length; i++)
+        {
+            var p = Vector3.Scale(verts[i], size);
+            var n = normals[i];
+            newVerts[i] = p;
+            Vector2 q = Mathf.Abs(n.x) > 0.5f ? new Vector2(p.z, p.y)
+                      : Mathf.Abs(n.y) > 0.5f ? new Vector2(p.x, p.z)
+                      : new Vector2(p.x, p.y);
+            uv[i] = q / tile;
+        }
+        mesh.vertices = newVerts;
+        mesh.uv = uv;
+        mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+
+        if (!meshAssetCreated)
+        {
+            AssetDatabase.CreateAsset(mesh, MeshPath);
+            meshAssetCreated = true;
+        }
+        else AssetDatabase.AddObjectToAsset(mesh, MeshPath);
+        boxMeshes[key] = mesh;
+        return mesh;
+    }
+
+    // Material URP/Lit con textura de color y de relieve.
+    static Material MT(string name, Color color, TextureGen.Maps maps, float tiling = 1f, float smoothness = 0.15f, float bump = 1f)
+    {
+        var m = M(name, color, smoothness);
+        m.SetTexture("_BaseMap", maps.albedo);
+        m.SetTexture("_BumpMap", maps.normal);
+        m.SetFloat("_BumpScale", bump);
+        m.EnableKeyword("_NORMALMAP");
+        m.SetTextureScale("_BaseMap", Vector2.one * tiling);
+        EditorUtility.SetDirty(m);
+        return m;
+    }
+
+    static Material Knit(string name, Color color) => MT(name, color, texKnit, 3f, 0.05f, 0.7f);
+
+    // Bloom (brillo de las luces), viñeta y ajuste de color.
+    static void PostProcessing()
+    {
+        string path = Root + "/Settings/PostProcesado.asset";
+        var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+        if (profile == null)
+        {
+            profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            AssetDatabase.CreateAsset(profile, path);
+            var bloom = profile.Add<Bloom>(true);
+            bloom.intensity.Override(1.1f);
+            bloom.threshold.Override(0.85f);
+            bloom.scatter.Override(0.72f);
+            var vignette = profile.Add<Vignette>(true);
+            vignette.intensity.Override(0.3f);
+            vignette.smoothness.Override(0.45f);
+            var tone = profile.Add<Tonemapping>(true);
+            tone.mode.Override(TonemappingMode.Neutral);
+            var color = profile.Add<ColorAdjustments>(true);
+            color.postExposure.Override(0.25f);
+            color.contrast.Override(10f);
+            color.saturation.Override(12f);
+            foreach (var c in profile.components) AssetDatabase.AddObjectToAsset(c, profile);
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+        }
+        var go = new GameObject("PostProcesado");
+        var volume = go.AddComponent<Volume>();
+        volume.isGlobal = true;
+        volume.sharedProfile = profile;
     }
 
     static void LivingRoom(Transform t, int index)
@@ -358,7 +554,7 @@ public static class GameBuilder
         var fire = new GameObject("Chimenea").transform;
         fire.SetParent(t, false);
         fire.localPosition = new Vector3(1.8f, 0, 5.55f);
-        P(PrimitiveType.Cube, "Piedra", fire, new Vector3(0, 0.7f, 0), new Vector3(2.4f, 1.4f, 0.7f), M("Piedra", new Color(0.5f, 0.48f, 0.46f)), true);
+        B("Piedra", fire, new Vector3(0, 0.7f, 0), new Vector3(2.4f, 1.4f, 0.7f), M("Piedra", Color.white), true, default, 2f);
         P(PrimitiveType.Cube, "Repisa", fire, new Vector3(0, 1.45f, -0.05f), new Vector3(2.7f, 0.12f, 0.85f), M("Madera", new Color(0.4f, 0.25f, 0.12f)));
         P(PrimitiveType.Cube, "Hueco", fire, new Vector3(0, 0.5f, -0.3f), new Vector3(1.3f, 0.8f, 0.15f), M("Cueva", new Color(0.02f, 0.02f, 0.03f)));
         P(PrimitiveType.Sphere, "Fuego", fire, new Vector3(0, 0.35f, -0.36f), new Vector3(0.8f, 0.45f, 0.1f), M("Fuego", new Color(1f, 0.45f, 0.1f), 0f, 3f));
@@ -513,7 +709,7 @@ public static class GameBuilder
         return root;
     }
 
-    // Gruñón: criatura peluda verde con bufanda morada (diseño original con primitivas).
+    // Gruñón: criatura peluda, chaparra y redonda con bufanda morada (diseño original).
     static GameObject BuildGrunon(Transform parent, Vector3 pos)
     {
         var root = new GameObject(GameText.Hero);
@@ -522,39 +718,98 @@ public static class GameBuilder
         var v = new GameObject("Visual").transform;
         v.SetParent(root.transform, false);
 
-        var fur = M("Gru_Pelaje", new Color(0.33f, 0.6f, 0.2f), 0.05f);
-        var belly = M("Gru_Panza", new Color(0.62f, 0.78f, 0.35f), 0.05f);
-        var dark = M("Gru_Oscuro", new Color(0.1f, 0.15f, 0.06f));
-        var eye = M("Ojo", new Color(0.98f, 0.98f, 0.9f), 0.6f);
-        var pupil = M("Pupila", new Color(0.05f, 0.05f, 0.05f), 0.8f);
-        var scarf = M("Gru_Bufanda", new Color(0.45f, 0.15f, 0.55f));
-        var sack = M("Saco", new Color(0.6f, 0.45f, 0.28f));
+        var fur = M("Gru_Pelaje", Color.white);
+        var belly = M("Gru_Panza", Color.white);
+        var dark = M("Gru_Oscuro", new Color(0.1f, 0.17f, 0.06f), 0.1f);
+        var inner = M("Gru_OrejaInt", new Color(0.92f, 0.58f, 0.62f), 0.2f);
+        var eye = M("Ojo", new Color(0.98f, 0.97f, 0.92f), 0.7f);
+        var iris = M("Gru_Iris", new Color(0.6f, 0.38f, 0.12f), 0.7f);
+        var pupil = M("Pupila", Color.black);
+        var nose = M("Gru_Nariz", new Color(0.08f, 0.1f, 0.05f), 0.8f);
+        var scarf = M("Gru_Bufanda", Color.white);
+        var patch = M("Gru_Parche", new Color(0.5f, 0.33f, 0.18f));
+        var sackMat = M("Saco", Color.white);
+        var rope = M("Cuerda", new Color(0.78f, 0.64f, 0.42f));
 
-        P(PrimitiveType.Capsule, "Cuerpo", v, new Vector3(0, 0.85f, 0), new Vector3(0.85f, 0.75f, 0.75f), fur);
-        P(PrimitiveType.Sphere, "Panza", v, new Vector3(0, 0.8f, 0.2f), new Vector3(0.62f, 0.7f, 0.45f), belly);
-        P(PrimitiveType.Sphere, "Cabeza", v, new Vector3(0, 1.72f, 0.05f), new Vector3(0.72f, 0.62f, 0.66f), fur);
-        P(PrimitiveType.Sphere, "OjoI", v, new Vector3(-0.15f, 1.8f, 0.33f), new Vector3(0.18f, 0.14f, 0.08f), eye);
-        P(PrimitiveType.Sphere, "OjoD", v, new Vector3(0.15f, 1.8f, 0.33f), new Vector3(0.18f, 0.14f, 0.08f), eye);
-        P(PrimitiveType.Sphere, "PupilaI", v, new Vector3(-0.14f, 1.79f, 0.37f), new Vector3(0.07f, 0.07f, 0.03f), pupil);
-        P(PrimitiveType.Sphere, "PupilaD", v, new Vector3(0.14f, 1.79f, 0.37f), new Vector3(0.07f, 0.07f, 0.03f), pupil);
-        P(PrimitiveType.Cube, "CejaI", v, new Vector3(-0.15f, 1.9f, 0.35f), new Vector3(0.22f, 0.05f, 0.04f), dark, false, new Vector3(0, 0, -20));
-        P(PrimitiveType.Cube, "CejaD", v, new Vector3(0.15f, 1.9f, 0.35f), new Vector3(0.22f, 0.05f, 0.04f), dark, false, new Vector3(0, 0, 20));
-        P(PrimitiveType.Sphere, "Nariz", v, new Vector3(0, 1.69f, 0.38f), new Vector3(0.12f, 0.09f, 0.08f), dark);
-        P(PrimitiveType.Cube, "Boca", v, new Vector3(0, 1.58f, 0.34f), new Vector3(0.24f, 0.03f, 0.03f), dark);
-        P(PrimitiveType.Capsule, "OrejaI", v, new Vector3(-0.38f, 1.85f, 0), new Vector3(0.1f, 0.18f, 0.1f), fur, false, new Vector3(0, 0, 50));
-        P(PrimitiveType.Capsule, "OrejaD", v, new Vector3(0.38f, 1.85f, 0), new Vector3(0.1f, 0.18f, 0.1f), fur, false, new Vector3(0, 0, -50));
-        P(PrimitiveType.Capsule, "Mechon", v, new Vector3(0.05f, 2.08f, 0), new Vector3(0.08f, 0.14f, 0.08f), fur, false, new Vector3(0, 0, -25));
-        P(PrimitiveType.Cylinder, "Bufanda", v, new Vector3(0, 1.43f, 0.02f), new Vector3(0.66f, 0.07f, 0.62f), scarf);
-        P(PrimitiveType.Cube, "PuntaBufanda", v, new Vector3(0.22f, 1.22f, 0.3f), new Vector3(0.14f, 0.38f, 0.05f), scarf, false, new Vector3(0, 0, 10));
-        P(PrimitiveType.Capsule, "BrazoI", v, new Vector3(-0.5f, 1.0f, 0.05f), new Vector3(0.18f, 0.4f, 0.18f), fur, false, new Vector3(0, 0, 22));
-        P(PrimitiveType.Capsule, "BrazoD", v, new Vector3(0.5f, 1.0f, 0.05f), new Vector3(0.18f, 0.4f, 0.18f), fur, false, new Vector3(0, 0, -22));
-        P(PrimitiveType.Sphere, "PieI", v, new Vector3(-0.2f, 0.08f, 0.1f), new Vector3(0.28f, 0.16f, 0.42f), dark);
-        P(PrimitiveType.Sphere, "PieD", v, new Vector3(0.2f, 0.08f, 0.1f), new Vector3(0.28f, 0.16f, 0.42f), dark);
-        P(PrimitiveType.Sphere, "Saco", v, new Vector3(0, 1.15f, -0.55f), new Vector3(0.65f, 0.75f, 0.55f), sack);
+        // Cuerpo y panza
+        P(PrimitiveType.Capsule, "Cuerpo", v, new Vector3(0, 0.88f, 0), new Vector3(0.92f, 0.72f, 0.82f), fur);
+        P(PrimitiveType.Sphere, "Panza", v, new Vector3(0, 0.8f, 0.22f), new Vector3(0.68f, 0.74f, 0.5f), belly);
+        // Mechones alrededor del cuerpo para que se vea esponjado
+        for (int i = 0; i < 16; i++)
+        {
+            float a = i * Mathf.PI * 2f / 16f + (i % 2) * 0.2f;
+            var dir = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
+            if (dir.z > 0.6f && i % 3 != 0) continue;   // menos mechones sobre la panza
+            float y = 0.45f + (i % 3) * 0.33f;
+            var rot = (Quaternion.LookRotation(dir) * Quaternion.Euler(65, 0, 0)).eulerAngles;
+            P(PrimitiveType.Capsule, "Mechon", v, dir * 0.43f + Vector3.up * y, new Vector3(0.13f, 0.17f, 0.13f), fur, false, rot);
+        }
+
+        // Cabeza
+        P(PrimitiveType.Sphere, "Cabeza", v, new Vector3(0, 1.68f, 0.04f), new Vector3(0.76f, 0.66f, 0.7f), fur);
+        for (int i = 0; i < 7; i++)
+        {
+            float a = (i - 3) * 22f;
+            P(PrimitiveType.Capsule, "MechonCabeza", v, new Vector3(Mathf.Sin(a * Mathf.Deg2Rad) * 0.22f, 1.98f, -0.05f + (i % 2) * 0.08f),
+                new Vector3(0.09f, 0.14f, 0.09f), fur, false, new Vector3(-10, 0, -a * 1.3f));
+        }
+        P(PrimitiveType.Sphere, "Hocico", v, new Vector3(0, 1.6f, 0.3f), new Vector3(0.46f, 0.27f, 0.27f), belly);
+        P(PrimitiveType.Sphere, "Nariz", v, new Vector3(0, 1.67f, 0.43f), new Vector3(0.14f, 0.1f, 0.1f), nose);
+        P(PrimitiveType.Cube, "BocaI", v, new Vector3(-0.065f, 1.53f, 0.42f), new Vector3(0.12f, 0.025f, 0.03f), dark, false, new Vector3(0, 0, 18));
+        P(PrimitiveType.Cube, "BocaD", v, new Vector3(0.065f, 1.53f, 0.42f), new Vector3(0.12f, 0.025f, 0.03f), dark, false, new Vector3(0, 0, -18));
+        foreach (float s in new[] { -1f, 1f })
+        {
+            // Ojos con párpados caídos (cara de fastidio)
+            P(PrimitiveType.Sphere, "Ojo", v, new Vector3(s * 0.15f, 1.79f, 0.32f), new Vector3(0.17f, 0.15f, 0.08f), eye);
+            P(PrimitiveType.Sphere, "Iris", v, new Vector3(s * 0.145f, 1.78f, 0.355f), new Vector3(0.085f, 0.085f, 0.03f), iris);
+            P(PrimitiveType.Sphere, "Pupila", v, new Vector3(s * 0.145f, 1.78f, 0.366f), new Vector3(0.045f, 0.045f, 0.02f), pupil);
+            P(PrimitiveType.Sphere, "Parpado", v, new Vector3(s * 0.15f, 1.83f, 0.335f), new Vector3(0.19f, 0.085f, 0.1f), fur, false, new Vector3(0, 0, -s * 12));
+            // Cejas tupidas, más bajas hacia el centro
+            for (int k = 0; k < 3; k++)
+                P(PrimitiveType.Sphere, "Ceja", v, new Vector3(s * (0.07f + k * 0.07f), 1.885f + k * 0.022f, 0.34f - k * 0.02f), new Vector3(0.09f, 0.05f, 0.06f), dark);
+            // Orejas
+            P(PrimitiveType.Capsule, "Oreja", v, new Vector3(s * 0.37f, 1.86f, 0), new Vector3(0.15f, 0.16f, 0.08f), fur, false, new Vector3(0, 0, -s * 55));
+            P(PrimitiveType.Capsule, "OrejaInt", v, new Vector3(s * 0.38f, 1.86f, 0.035f), new Vector3(0.08f, 0.11f, 0.03f), inner, false, new Vector3(0, 0, -s * 55));
+            // Brazos, codos peludos y manos de tres dedos
+            P(PrimitiveType.Capsule, "Brazo", v, new Vector3(s * 0.52f, 1.02f, 0.05f), new Vector3(0.2f, 0.36f, 0.2f), fur, false, new Vector3(0, 0, -s * 25));
+            P(PrimitiveType.Capsule, "MechonCodo", v, new Vector3(s * 0.64f, 0.95f, -0.06f), new Vector3(0.1f, 0.14f, 0.1f), fur, false, new Vector3(0, 0, -s * 70));
+            P(PrimitiveType.Sphere, "Mano", v, new Vector3(s * 0.66f, 0.7f, 0.1f), new Vector3(0.2f, 0.18f, 0.2f), fur);
+            for (int f = 0; f < 3; f++)
+                P(PrimitiveType.Capsule, "Dedo", v, new Vector3(s * 0.67f + (f - 1) * 0.055f, 0.6f, 0.16f), new Vector3(0.06f, 0.07f, 0.06f), fur);
+            // Piernas cortas y pies grandes
+            P(PrimitiveType.Capsule, "Pierna", v, new Vector3(s * 0.22f, 0.25f, 0.02f), new Vector3(0.27f, 0.22f, 0.27f), fur);
+            P(PrimitiveType.Sphere, "Pie", v, new Vector3(s * 0.24f, 0.07f, 0.12f), new Vector3(0.3f, 0.15f, 0.44f), dark);
+            for (int f = 0; f < 3; f++)
+                P(PrimitiveType.Sphere, "DedoPie", v, new Vector3(s * 0.24f + (f - 1) * 0.08f, 0.06f, 0.33f), new Vector3(0.09f, 0.08f, 0.1f), dark);
+        }
+
+        // Bufanda tejida con parche
+        P(PrimitiveType.Cylinder, "Bufanda", v, new Vector3(0, 1.42f, 0.02f), new Vector3(0.72f, 0.08f, 0.68f), scarf);
+        P(PrimitiveType.Cylinder, "Bufanda2", v, new Vector3(0, 1.34f, 0.03f), new Vector3(0.76f, 0.06f, 0.72f), scarf, false, new Vector3(4, 0, 0));
+        P(PrimitiveType.Cube, "PuntaBufanda", v, new Vector3(0.22f, 1.12f, 0.37f), new Vector3(0.16f, 0.5f, 0.05f), scarf, false, new Vector3(8, 0, 10));
+        P(PrimitiveType.Cube, "Parche", v, new Vector3(0.21f, 1.15f, 0.4f), new Vector3(0.09f, 0.09f, 0.012f), patch, false, new Vector3(8, 0, 10));
+        for (int f = 0; f < 4; f++)
+            P(PrimitiveType.Cube, "Fleco", v, new Vector3(0.18f + f * 0.035f + 0.04f, 0.84f + f * 0.006f, 0.41f), new Vector3(0.02f, 0.08f, 0.02f), scarf, false, new Vector3(8, 0, 10));
+
+        // Saco de botín (PlayerController cambia su escala según lo robado)
+        var sack = new GameObject("Saco").transform;
+        sack.SetParent(v, false);
+        sack.localPosition = new Vector3(0, 1.15f, -0.6f);
+        P(PrimitiveType.Sphere, "Bolsa", sack, Vector3.zero, new Vector3(0.72f, 0.82f, 0.62f), sackMat);
+        P(PrimitiveType.Sphere, "Cuello", sack, new Vector3(0, 0.43f, 0), new Vector3(0.3f, 0.2f, 0.3f), sackMat);
+        P(PrimitiveType.Cylinder, "Cuerda", sack, new Vector3(0, 0.37f, 0), new Vector3(0.31f, 0.03f, 0.31f), rope);
+        P(PrimitiveType.Cube, "RegaloAsoma", sack, new Vector3(0.06f, 0.55f, 0.02f), new Vector3(0.18f, 0.16f, 0.18f), M("Regalo_0", new Color(0.8f, 0.1f, 0.15f), 0.4f), false, new Vector3(0, 20, 12));
+        P(PrimitiveType.Cube, "Correa", v, new Vector3(0.05f, 1.1f, 0.36f), new Vector3(0.07f, 0.8f, 0.03f), rope, false, new Vector3(0, 0, 35));
         return root;
     }
 
-    static GameObject BuildPerson(Transform parent, string name, Vector3 localPos, float yaw, Color body, Color hat, float scale, bool lying, bool isGirl = false)
+    static readonly Color[] HairColors =
+    {
+        new Color(0.45f, 0.25f, 0.12f), new Color(0.2f, 0.12f, 0.08f), new Color(0.75f, 0.55f, 0.3f), new Color(0.6f, 0.6f, 0.62f), new Color(0.55f, 0.2f, 0.1f)
+    };
+
+    // Persona del pueblo (vecinos en pijama o Lulú con ropa de invierno). Diseños originales.
+    static GameObject BuildPerson(Transform parent, string name, Vector3 localPos, float yaw, Color body, Color hat, float scale, bool lying, bool isGirl = false, bool eyesClosed = false)
     {
         var root = new GameObject(name);
         root.transform.SetParent(parent, false);
@@ -565,39 +820,108 @@ public static class GameBuilder
         v.localScale = Vector3.one * scale;
         if (lying) v.localRotation = Quaternion.Euler(-90, 0, 0);
 
-        var skin = M("Piel", new Color(1f, 0.82f, 0.68f));
-        var bodyMat = M("Pijama_" + ColorUtility.ToHtmlStringRGB(body), body);
-        var hatMat = M("Gorro_" + ColorUtility.ToHtmlStringRGB(hat), hat);
+        int variant = Mathf.Abs(name.Length * 7 + name[0]) % HairColors.Length;
+        bool mustache = !isGirl && variant % 2 == 0;
+        var skin = M("Piel", new Color(1f, 0.8f, 0.66f), 0.35f);
+        var clothes = Knit("Ropa_" + ColorUtility.ToHtmlStringRGB(body), body);
+        var hatMat = Knit("Gorro_" + ColorUtility.ToHtmlStringRGB(hat), hat);
+        var hair = M("Cabello_" + variant, isGirl ? HairColors[0] : HairColors[variant], 0.3f);
         var dark = M("Pupila", Color.black);
+        var white = M("Sabana", Color.white);
+        var cheek = M("Mejillas", new Color(1f, 0.55f, 0.55f), 0.3f);
+        var shoe = isGirl ? M("Botas", new Color(0.35f, 0.2f, 0.12f), 0.4f) : Knit("Pantufla", new Color(0.85f, 0.78f, 0.68f));
 
-        P(PrimitiveType.Capsule, "Cuerpo", v, new Vector3(0, 0.75f, 0), new Vector3(0.55f, 0.72f, 0.5f), bodyMat);
-        var head = P(PrimitiveType.Sphere, "Cabeza", v, new Vector3(0, 1.6f, 0), Vector3.one * 0.5f, skin);
-        P(PrimitiveType.Sphere, "OjoI", v, new Vector3(-0.09f, 1.64f, 0.22f), Vector3.one * 0.06f, dark);
-        P(PrimitiveType.Sphere, "OjoD", v, new Vector3(0.09f, 1.64f, 0.22f), Vector3.one * 0.06f, dark);
-        P(PrimitiveType.Capsule, "Gorro", v, new Vector3(0, 1.88f, -0.05f), new Vector3(0.42f, 0.22f, 0.42f), hatMat, false, new Vector3(-15, 0, 0));
-        P(PrimitiveType.Sphere, "Pompon", v, new Vector3(0, 2.1f, -0.15f), Vector3.one * 0.14f, M("Sabana", Color.white));
+        // Piernas y zapatos
+        foreach (float s in new[] { -1f, 1f })
+        {
+            P(PrimitiveType.Capsule, "Pierna", v, new Vector3(s * 0.13f, 0.42f, 0), new Vector3(0.2f, 0.42f, 0.2f), isGirl ? Knit("Medias", new Color(0.9f, 0.85f, 0.95f)) : clothes);
+            P(PrimitiveType.Sphere, "Zapato", v, new Vector3(s * 0.13f, 0.07f, 0.06f), new Vector3(0.21f, 0.14f, 0.33f), shoe);
+        }
+
+        // Torso
+        P(PrimitiveType.Capsule, "Torso", v, new Vector3(0, 1.05f, 0), new Vector3(0.54f, 0.43f, 0.44f), clothes);
         if (isGirl)
         {
-            var hair = M("Cabello", new Color(0.45f, 0.25f, 0.12f));
-            P(PrimitiveType.Sphere, "TrenzaI", v, new Vector3(-0.27f, 1.45f, -0.05f), new Vector3(0.12f, 0.3f, 0.12f), hair);
-            P(PrimitiveType.Sphere, "TrenzaD", v, new Vector3(0.27f, 1.45f, -0.05f), new Vector3(0.12f, 0.3f, 0.12f), hair);
-            P(PrimitiveType.Sphere, "Mejilla", v, new Vector3(0, 1.55f, 0.23f), new Vector3(0.18f, 0.05f, 0.02f), M("Mejillas", new Color(1f, 0.55f, 0.55f)));
+            P(PrimitiveType.Cylinder, "FaldonAbrigo", v, new Vector3(0, 0.8f, 0), new Vector3(0.62f, 0.16f, 0.56f), clothes);
+            for (int k = 0; k < 3; k++)
+                P(PrimitiveType.Sphere, "Boton", v, new Vector3(0, 1.22f - k * 0.14f, 0.22f), Vector3.one * 0.06f, M("Madera", Color.white));
+            var scarf = Knit("BufandaLulu", new Color(0.95f, 0.5f, 0.65f));
+            P(PrimitiveType.Cylinder, "Bufanda", v, new Vector3(0, 1.38f, 0), new Vector3(0.38f, 0.06f, 0.36f), scarf);
+            P(PrimitiveType.Cube, "PuntaBufanda", v, new Vector3(-0.1f, 1.18f, 0.2f), new Vector3(0.1f, 0.35f, 0.04f), scarf, false, new Vector3(5, 0, -8));
         }
-        if (!lying && !isGirl)
+        else
         {
-            P(PrimitiveType.Capsule, "BrazoI", v, new Vector3(-0.33f, 1.1f, 0.25f), new Vector3(0.14f, 0.3f, 0.14f), bodyMat, false, new Vector3(80, 0, 0));
-            P(PrimitiveType.Capsule, "BrazoD", v, new Vector3(0.33f, 1.1f, 0.25f), new Vector3(0.14f, 0.3f, 0.14f), bodyMat, false, new Vector3(80, 0, 0));
+            for (int k = 0; k < 3; k++)
+                P(PrimitiveType.Sphere, "Boton", v, new Vector3(0, 1.22f - k * 0.13f, 0.215f), Vector3.one * 0.05f, white);
+            P(PrimitiveType.Cylinder, "Cuello", v, new Vector3(0, 1.36f, 0), new Vector3(0.36f, 0.04f, 0.34f), white);
         }
-        root.name = name;
-        // La cabeza sirve como "ojos" para la visión y para colocar el indicador.
-        head.name = "Cabeza";
+
+        // Brazos: los sonámbulos los llevan estirados al frente
+        if (!lying)
+        {
+            foreach (float s in new[] { -1f, 1f })
+            {
+                if (isGirl)
+                {
+                    P(PrimitiveType.Capsule, "Brazo", v, new Vector3(s * 0.32f, 1.08f, 0.02f), new Vector3(0.14f, 0.28f, 0.14f), clothes, false, new Vector3(0, 0, s * 14));
+                    P(PrimitiveType.Sphere, "Mitón", v, new Vector3(s * 0.38f, 0.8f, 0.04f), new Vector3(0.13f, 0.14f, 0.12f), white);
+                }
+                else
+                {
+                    P(PrimitiveType.Capsule, "Brazo", v, new Vector3(s * 0.3f, 1.3f, 0.25f), new Vector3(0.13f, 0.3f, 0.13f), clothes, false, new Vector3(80, 0, 0));
+                    P(PrimitiveType.Sphere, "Mano", v, new Vector3(s * 0.3f, 1.33f, 0.58f), Vector3.one * 0.11f, skin);
+                }
+            }
+        }
+
+        // Cabeza y cara
+        var head = P(PrimitiveType.Sphere, "Cabeza", v, new Vector3(0, 1.62f, 0), new Vector3(0.46f, 0.46f, 0.44f), skin);
+        P(PrimitiveType.Sphere, "Nariz", v, new Vector3(0, 1.6f, 0.225f), new Vector3(0.09f, 0.08f, 0.08f), mustache ? M("NarizRoja", new Color(0.95f, 0.5f, 0.45f), 0.4f) : skin);
+        P(PrimitiveType.Cube, "Boca", v, new Vector3(0, 1.5f, 0.205f), new Vector3(0.08f, 0.015f, 0.02f), M("Boca", new Color(0.55f, 0.2f, 0.2f)));
+        foreach (float s in new[] { -1f, 1f })
+        {
+            P(PrimitiveType.Sphere, "Oreja", v, new Vector3(s * 0.23f, 1.62f, 0), new Vector3(0.07f, 0.11f, 0.06f), skin);
+            P(PrimitiveType.Sphere, "Mejilla", v, new Vector3(s * 0.13f, 1.56f, 0.185f), new Vector3(0.08f, 0.05f, 0.03f), cheek);
+            if (eyesClosed)
+                P(PrimitiveType.Cube, "OjoCerrado", v, new Vector3(s * 0.09f, 1.66f, 0.205f), new Vector3(0.08f, 0.015f, 0.02f), dark, false, new Vector3(0, 0, s * 8));
+            else
+            {
+                P(PrimitiveType.Sphere, "Ojo", v, new Vector3(s * 0.09f, 1.665f, 0.19f), new Vector3(0.09f, 0.1f, 0.05f), M("Ojo", Color.white));
+                P(PrimitiveType.Sphere, "Pupila", v, new Vector3(s * 0.09f, 1.66f, 0.214f), new Vector3(0.05f, 0.06f, 0.025f), dark);
+            }
+            if (mustache)
+                P(PrimitiveType.Capsule, "Bigote", v, new Vector3(s * 0.065f, 1.545f, 0.225f), new Vector3(0.05f, 0.08f, 0.05f), hair, false, new Vector3(0, 0, s * 70));
+        }
+        P(PrimitiveType.Sphere, "Pelo", v, new Vector3(0, 1.7f, -0.04f), new Vector3(0.48f, 0.36f, 0.46f), hair);
+
+        if (isGirl)
+        {
+            P(PrimitiveType.Sphere, "Fleco", v, new Vector3(0, 1.77f, 0.1f), new Vector3(0.38f, 0.12f, 0.25f), hair);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                P(PrimitiveType.Capsule, "Trenza", v, new Vector3(s * 0.25f, 1.4f, -0.04f), new Vector3(0.09f, 0.2f, 0.09f), hair, false, new Vector3(0, 0, s * 8));
+                P(PrimitiveType.Sphere, "Liga", v, new Vector3(s * 0.26f, 1.2f, -0.04f), new Vector3(0.08f, 0.05f, 0.08f), hatMat);
+            }
+            P(PrimitiveType.Sphere, "Gorro", v, new Vector3(0, 1.79f, -0.02f), new Vector3(0.5f, 0.34f, 0.48f), hatMat);
+            P(PrimitiveType.Cylinder, "BordeGorro", v, new Vector3(0, 1.71f, -0.02f), new Vector3(0.5f, 0.04f, 0.48f), hatMat);
+            P(PrimitiveType.Sphere, "Pompon", v, new Vector3(0, 1.98f, -0.02f), Vector3.one * 0.15f, white);
+        }
+        else
+        {
+            // Gorro de dormir largo y caído
+            P(PrimitiveType.Capsule, "Gorro", v, new Vector3(0, 1.82f, -0.08f), new Vector3(0.44f, 0.22f, 0.44f), hatMat, false, new Vector3(-15, 0, 0));
+            P(PrimitiveType.Capsule, "PuntaGorro", v, new Vector3(0, 1.96f, -0.32f), new Vector3(0.16f, 0.25f, 0.16f), hatMat, false, new Vector3(-70, 0, 0));
+            P(PrimitiveType.Sphere, "Pompon", v, new Vector3(0, 1.93f, -0.56f), Vector3.one * 0.13f, white);
+        }
+
+        head.name = "Cabeza";   // La usa Villager como "ojos" y para colocar el indicador.
         return root;
     }
 
     static void AddVillager(Transform house, string name, Vector3 localPos, Villager.Mode mode, Vector3[] patrol, Color pajamas, Material vision)
     {
         bool lying = mode == Villager.Mode.Sleeping;
-        var go = BuildPerson(house, name, localPos, 0f, pajamas, pajamas * 0.7f + new Color(0, 0, 0, 0.3f), 1f, lying);
+        var go = BuildPerson(house, name, localPos, 0f, pajamas, pajamas * 0.7f + new Color(0, 0, 0, 0.3f), 1f, lying, false, true);
         var v = go.AddComponent<Villager>();
         v.mode = mode;
         v.visionMaterial = vision;
@@ -715,6 +1039,7 @@ public static class GameBuilder
         moon.intensity = 0.8f;
         moon.shadows = LightShadows.Soft;
         moon.transform.rotation = Quaternion.Euler(45, -35, 0);
+        PostProcessing();
     }
 
     static Camera MakeCamera(Vector3 pos, Vector3 euler)
@@ -728,6 +1053,9 @@ public static class GameBuilder
         cam.backgroundColor = Night;
         cam.farClipPlane = 250f;
         go.AddComponent<AudioListener>();
+        var data = cam.GetUniversalAdditionalCameraData();
+        data.renderPostProcessing = true;
+        data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
         return cam;
     }
 
