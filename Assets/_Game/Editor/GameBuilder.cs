@@ -734,24 +734,27 @@ public static class GameBuilder
         // Cuerpo y panza
         P(PrimitiveType.Capsule, "Cuerpo", v, new Vector3(0, 0.88f, 0), new Vector3(0.92f, 0.72f, 0.82f), fur);
         P(PrimitiveType.Sphere, "Panza", v, new Vector3(0, 0.8f, 0.22f), new Vector3(0.68f, 0.74f, 0.5f), belly);
-        // Mechones alrededor del cuerpo para que se vea esponjado
-        for (int i = 0; i < 16; i++)
+        // Pelo esponjado: parches planos semi-hundidos en el cuerpo (no sobresalen como picos).
+        for (int row = 0; row < 3; row++)
         {
-            float a = i * Mathf.PI * 2f / 16f + (i % 2) * 0.2f;
-            var dir = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
-            if (dir.z > 0.6f && i % 3 != 0) continue;   // menos mechones sobre la panza
-            float y = 0.45f + (i % 3) * 0.33f;
-            var rot = (Quaternion.LookRotation(dir) * Quaternion.Euler(65, 0, 0)).eulerAngles;
-            P(PrimitiveType.Capsule, "Mechon", v, dir * 0.43f + Vector3.up * y, new Vector3(0.13f, 0.17f, 0.13f), fur, false, rot);
+            float y = 0.62f + row * 0.23f;
+            for (int i = 0; i < 10; i++)
+            {
+                float a = (i + row * 0.5f) * Mathf.PI * 2f / 10f;
+                var dir = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a));
+                if (dir.z > 0.55f) continue;   // la panza queda lisa
+                var rot = Quaternion.LookRotation(dir).eulerAngles;
+                P(PrimitiveType.Sphere, "Pelo", v, dir * 0.37f + Vector3.up * y, new Vector3(0.24f, 0.2f, 0.13f), fur, false, rot);
+            }
         }
-
         // Cabeza
         P(PrimitiveType.Sphere, "Cabeza", v, new Vector3(0, 1.68f, 0.04f), new Vector3(0.76f, 0.66f, 0.7f), fur);
-        for (int i = 0; i < 7; i++)
+        // Copete corto encima de la cabeza
+        for (int i = 0; i < 5; i++)
         {
-            float a = (i - 3) * 22f;
-            P(PrimitiveType.Capsule, "MechonCabeza", v, new Vector3(Mathf.Sin(a * Mathf.Deg2Rad) * 0.22f, 1.98f, -0.05f + (i % 2) * 0.08f),
-                new Vector3(0.09f, 0.14f, 0.09f), fur, false, new Vector3(-10, 0, -a * 1.3f));
+            float a = (i - 2) * 0.35f;
+            P(PrimitiveType.Sphere, "Copete", v, new Vector3(Mathf.Sin(a) * 0.17f, 1.96f, -0.02f + Mathf.Cos(a) * 0.04f),
+                new Vector3(0.15f, 0.1f, 0.13f), fur);
         }
         P(PrimitiveType.Sphere, "Hocico", v, new Vector3(0, 1.6f, 0.3f), new Vector3(0.46f, 0.27f, 0.27f), belly);
         P(PrimitiveType.Sphere, "Nariz", v, new Vector3(0, 1.67f, 0.43f), new Vector3(0.14f, 0.1f, 0.1f), nose);
@@ -772,7 +775,7 @@ public static class GameBuilder
             P(PrimitiveType.Capsule, "OrejaInt", v, new Vector3(s * 0.38f, 1.86f, 0.035f), new Vector3(0.08f, 0.11f, 0.03f), inner, false, new Vector3(0, 0, -s * 55));
             // Brazos, codos peludos y manos de tres dedos
             P(PrimitiveType.Capsule, "Brazo", v, new Vector3(s * 0.52f, 1.02f, 0.05f), new Vector3(0.2f, 0.36f, 0.2f), fur, false, new Vector3(0, 0, -s * 25));
-            P(PrimitiveType.Capsule, "MechonCodo", v, new Vector3(s * 0.64f, 0.95f, -0.06f), new Vector3(0.1f, 0.14f, 0.1f), fur, false, new Vector3(0, 0, -s * 70));
+            P(PrimitiveType.Sphere, "PeloCodo", v, new Vector3(s * 0.6f, 0.92f, -0.04f), new Vector3(0.13f, 0.1f, 0.11f), fur);
             P(PrimitiveType.Sphere, "Mano", v, new Vector3(s * 0.66f, 0.7f, 0.1f), new Vector3(0.2f, 0.18f, 0.2f), fur);
             for (int f = 0; f < 3; f++)
                 P(PrimitiveType.Capsule, "Dedo", v, new Vector3(s * 0.67f + (f - 1) * 0.055f, 0.6f, 0.16f), new Vector3(0.06f, 0.07f, 0.06f), fur);
